@@ -1,69 +1,82 @@
-name: build
+cmake_minimum_required(VERSION 3.20)
+project(esp_ff LANGUAGES CXX ASM_MASM)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+include(FetchContent)
 
-env:
-  BUILD_TYPE: Release
-  CONFIGURATION: Release
+# imgui — docking branch (for backends)
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        docking
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(imgui)
 
-jobs:
-  build-windows:
-    name: windows-x64-msvc-masm
-    runs-on: windows-latest
-    timeout-minutes: 30
+# minhook — master (has CMakeLists at root)
+FetchContent_Declare(minhook
+    GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
+    GIT_TAG        master
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(minhook)
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
+# imgui has no library CMakeLists — build as static lib manually
+add_library(imgui_lib STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+)
+target_include_directories(imgui_lib PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+target_link_libraries(imgui_lib PUBLIC d3d11 dxgi)
 
-      - name: Setup MSVC x64 + MASM
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
+add_executable(esp_ff WIN32
+    src/main.cpp
+    src/memory.cpp
+    src/overlay.cpp
+    src/esp.cpp
+    src/pattern.cpp
+    src/resolver.cpp
+    src/auto_resolver.cpp
+    src/selfheal.cpp
+    src/offsets_cache.cpp
+    src/syscalls.cpp
+    src/syscalls.asm
+    src/kernel_stealth.cpp
+    src/dwm_hide.cpp
+    src/input_inject.cpp
+    src/aimbot.cpp
+    src/stealth.cpp
+)
 
-      - name: Configure
-        shell: pwsh
-        run: |
-          # لا تثبت الـ generator: إصدار Visual Studio على windows-latest
-          # كيتبدل مع الوقت (كان VS 2022، دابا VS 2026). تثبيت -G "Visual Studio 17 2022"
-          # كيخلي CMake يطيح بـ "could not find any instance of Visual Studio".
-          # خلي CMake يختار VS المثبت، و -A x64 كافي للمعمارية.
-          cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=$env:BUILD_TYPE
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if (MSVC)
+    target_compile_options(esp_ff PRIVATE
+        /O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus
+        /wd4244 /wd4267
+    )
+    target_link_options(esp_ff PRIVATE
+        /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup
+        /DYNAMICBASE /NXCOMPAT
+    )
+    set_source_files_properties(src/syscalls.asm PROPERTIES LANGUAGE ASM_MASM)
+endif()
 
-      - name: Build
-        shell: pwsh
-        run: |
-          cmake --build build --config $env:CONFIGURATION --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+target_include_directories(esp_ff PRIVATE src)
 
-      - name: Verify binary
-        shell: pwsh
-        run: |
-          $exe = "build/$env:CONFIGURATION/esp_ff.exe"
-          if (-not (Test-Path $exe)) {
-            Write-Error "binary not found: $exe"
-            exit 1
-          }
-          $size = (Get-Item $exe).Length
-          Write-Host "binary size: $size bytes"
-          $bytes = [System.IO.File]::ReadAllBytes($exe)
-          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
-            Write-Error "not valid PE"
-            exit 1
-          }
-          Write-Host "PE header OK"
-
-      - name: Summary
-        shell: pwsh
-        if: always()
-        run: |
-          Write-Host "=== BUILD RESULT ==="
-          Write-Host "status: ${{ job.status }}"
-          Write-Host "config: $env:CONFIGURATION | x64 | MSVC + MASM"
-          Write-Host "===================="
+target_link_libraries(esp_ff PRIVATE
+    imgui_lib
+    minhook
+    d3d11
+    dxgi
+    d3dcompiler
+    dwmapi
+    user32
+    gdi32
+    shell32
+)
