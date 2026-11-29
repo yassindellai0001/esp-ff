@@ -1,5 +1,6 @@
 #pragma once
 #include <Windows.h>
+#include <TlHelp32.h>
 #include "obfuscate.h"
 
 // Runtime API resolution via GetProcAddress on XOR'd names.
