@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-project(esp_ff LANGUAGES CXX ASM_MASM)
+project(esp_ff LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# تفعيل MASM صراحة باش CMake يخلق custom build rule لملف .asm
+enable_language(ASM_MASM)
 
 include(FetchContent)
 
@@ -56,7 +59,9 @@ add_executable(esp_ff WIN32
 )
 
 if (MSVC)
+    # NOMINMAX كيمنع Windows.h من تعريف min و max
     target_compile_definitions(esp_ff PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
     target_compile_options(esp_ff PRIVATE
         /O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus
         /wd4244 /wd4267
@@ -65,8 +70,10 @@ if (MSVC)
         /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup
         /DYNAMICBASE /NXCOMPAT
     )
-    set_source_files_properties(src/syscalls.asm PROPERTIES LANGUAGE ASM_MASM)
 endif()
+
+# إجبار CMake يعرف بلي هاد الملف هو MASM
+set_source_files_properties(src/syscalls.asm PROPERTIES LANGUAGE ASM_MASM)
 
 target_include_directories(esp_ff PRIVATE src)
 
