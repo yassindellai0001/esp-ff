@@ -28,13 +28,9 @@ volatile bool g_running = true;
 
 DWORD WINAPI workerThread(LPVOID) {
     // 1. Resolve syscalls before anything else uses kernel paths.
-    if (!syscall::init()) {
-        OutputDebugStringA("[ESP] syscall init failed\n");
-        MessageBoxW(nullptr,
-                    L"syscall init failed",
-                    L"ESP", MB_ICONERROR);
-        return 1;
-    }
+   if (!syscall::init()) {
+    OutputDebugStringA("[ESP] syscall init failed, falling back to Win32 APIs\n");
+}
     api::init();
 
     // 2. Stealth: hide thread from debugger, patch ETW.
