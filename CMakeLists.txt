@@ -59,16 +59,15 @@ add_executable(esp_ff WIN32
 )
 
 if (MSVC)
-    # NOMINMAX كيمنع Windows.h من تعريف min و max
     target_compile_definitions(esp_ff PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-
+    
+    # Flags ديال C++ فقط (MASM ما كيفهمهمش)
     target_compile_options(esp_ff PRIVATE
-        /O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus
-        /wd4244 /wd4267
+        $<$<COMPILE_LANGUAGE:CXX>:/O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus /wd4244 /wd4267>
     )
+    
     target_link_options(esp_ff PRIVATE
-        /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup
-        /DYNAMICBASE /NXCOMPAT
+        /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup /DYNAMICBASE /NXCOMPAT
     )
 endif()
 
