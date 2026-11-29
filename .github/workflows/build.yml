@@ -29,8 +29,7 @@ jobs:
       - name: Configure
         shell: pwsh
         run: |
-          # لا تثبت -G. كيتبدل VS على windows-latest (كان 17، دابا 18).
-          # -A x64 كافي باش يبقى المعمارية.
+          # لا تثبت -G باش ما يطيحش مع تحديثات VS
           cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=$env:BUILD_TYPE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -56,6 +55,13 @@ jobs:
             exit 1
           }
           Write-Host "PE header OK"
+
+      - name: Upload Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp_ff-Release
+          path: build/Release/esp_ff.exe
+          retention-days: 5
 
       - name: Summary
         shell: pwsh
