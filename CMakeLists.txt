@@ -56,6 +56,7 @@ add_executable(esp_ff WIN32
 )
 
 if (MSVC)
+    target_compile_definitions(esp_ff PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(esp_ff PRIVATE
         /O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus
         /wd4244 /wd4267
