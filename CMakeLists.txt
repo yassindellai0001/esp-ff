@@ -61,7 +61,6 @@ add_executable(esp_ff WIN32
 if (MSVC)
     target_compile_definitions(esp_ff PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     
-    # Flags ديال C++ فقط (MASM ما كيفهمهمش)
     target_compile_options(esp_ff PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus /wd4244 /wd4267>
     )
@@ -69,6 +68,12 @@ if (MSVC)
     target_link_options(esp_ff PRIVATE
         /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup /DYNAMICBASE /NXCOMPAT
     )
+
+    # إصلاح خطأ MASM A1000 (فولدر src ما كيتخلقش أوتوماتيكيا)
+    add_custom_target(make_asm_dir ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/esp_ff.dir/$<CONFIG>/src"
+    )
+    add_dependencies(esp_ff make_asm_dir)
 endif()
 
 # إجبار CMake يعرف بلي هاد الملف هو MASM
