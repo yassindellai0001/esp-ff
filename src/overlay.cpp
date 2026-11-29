@@ -54,7 +54,7 @@ bool Overlay::init(const std::wstring& targetWindowClass) {
     wc.style         = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc   = wndProc;
     wc.hInstance     = GetModuleHandleW(nullptr);
-    wc.hCursor       = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hCursor       = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
     wc.lpszClassName = clsName.c_str();
     if (!RegisterClassExW(&wc)) return false;
 
