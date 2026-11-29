@@ -24,7 +24,7 @@ bool Aimbot::tick(const std::vector<PlayerEntity>& entities,
     const float fov2 = (float)(cfg_.fovRadiusPx * cfg_.fovRadiusPx);
 
     const PlayerEntity* best   = nullptr;
-    float               bestD2 = std::numeric_limits<float>::max();
+    float               bestD2 = (std::numeric_limits<float>::max)();
     Vec2                bestHead{};
 
     // Pick nearest enemy head within the FOV circle.
