@@ -16,7 +16,7 @@ struct Aimbot {
 struct Esp {
     bool enabled         = true;
     bool showBox         = true;
-    bool showHealthBar   = true;
+    bool showHealth      = true;
     bool showName        = true;
     bool showDistance    = true;
     bool showSnapline    = true;
@@ -25,19 +25,20 @@ struct Esp {
 };
 
 struct Stealth {
-    bool enableEtwPatch    = true;
-    bool enableThreadHide  = true;
-    bool enablePebHide     = true;
-    bool enableHandleRotate= true;
-    bool enableAntiDebug   = true;
+    bool etwPatch        = true;
+    bool threadHide      = true;
+    bool pebHide         = true;
+    bool handleRotation  = true;
+    bool antiDebug       = true;
+    bool timingCheck     = true;
 };
 
 struct Overlay {
-    bool showMenu          = true;
-    int  menuX             = 12;
-    int  menuY             = 12;
-    int  menuW             = 260;
-    int  menuH             = 220;
+    bool showMenu        = true;
+    int  menuX           = 12;
+    int  menuY           = 12;
+    int  menuW           = 260;
+    int  menuH           = 220;
 };
 
 struct Offsets {
