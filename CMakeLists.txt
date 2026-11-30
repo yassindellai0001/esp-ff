@@ -55,7 +55,7 @@ if (MSVC)
     
     # Flags ديال C++ فقط
     target_compile_options(esp_ff PRIVATE
-        $<$<COMPILE_LANGUAGE:CXX>:/O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus /wd4244 /wd4267>
+        $<$<COMPILE_LANGUAGE:CXX>:/O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus /utf-8 /wd4244 /wd4267>
     )
     target_link_options(esp_ff PRIVATE
         /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup /DYNAMICBASE /NXCOMPAT
