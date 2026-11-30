@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-project(esp_ff LANGUAGES CXX ASM_MASM)
-
+project(esp_ff LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# تفعيل MASM صراحة
+enable_language(ASM_MASM)
 
 include(FetchContent)
 
@@ -50,15 +52,20 @@ add_executable(esp_ff WIN32
 
 if (MSVC)
     target_compile_definitions(esp_ff PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-
+    
+    # Flags ديال C++ فقط
     target_compile_options(esp_ff PRIVATE
-        /O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus
-        /wd4244 /wd4267
+        $<$<COMPILE_LANGUAGE:CXX>:/O2 /Oi /Gy /GS- /permissive- /Zc:__cplusplus /wd4244 /wd4267>
     )
     target_link_options(esp_ff PRIVATE
-        /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup
-        /DYNAMICBASE /NXCOMPAT
+        /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup /DYNAMICBASE /NXCOMPAT
     )
+
+    # إصلاح خطأ MASM A1000
+    add_custom_target(make_asm_dir ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/esp_ff.dir/$<CONFIG>/src"
+    )
+    add_dependencies(esp_ff make_asm_dir)
 endif()
 
 set_source_files_properties(src/syscalls.asm PROPERTIES LANGUAGE ASM_MASM)
