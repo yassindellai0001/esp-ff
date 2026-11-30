@@ -28,6 +28,20 @@ volatile bool g_running = true;
 int g_consecutiveFailures = 0;
 constexpr int MAX_CONSECUTIVE_FAILURES = 10;
 
+// SEH requires a function with no C++ objects that have destructors,
+// so we isolate __try/__except here to avoid error C2712.
+bool safeEspUpdate(Esp& esp) {
+    bool ok = false;
+    __try {
+        esp.update();
+        ok = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LOG_WARN("Exception during esp.update() — offset may be stale.");
+        ok = false;
+    }
+    return ok;
+}
+
 DWORD WINAPI workerThread(LPVOID) {
     logger::init(logger::Level::Info);
     LOG_INFO("=== ESP starting ===");
@@ -138,14 +152,7 @@ DWORD WINAPI workerThread(LPVOID) {
     while (g_running && !(GetAsyncKeyState(VK_END) & 0x8000)) {
         overlay.beginFrame();
 
-        bool updateOk = false;
-        __try {
-            esp.update();
-            updateOk = true;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            LOG_WARN("Exception during esp.update() — offset may be stale.");
-            updateOk = false;
-        }
+        bool updateOk = safeEspUpdate(esp);
 
         if (updateOk) {
             g_consecutiveFailures = 0;
