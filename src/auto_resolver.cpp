@@ -81,7 +81,7 @@ std::optional<AutoResolver::Target> AutoResolver::scanHeuristic(const char* labe
             if (static_cast<uintptr_t>(score) > bestScore) { bestScore = static_cast<uintptr_t>(score); best = &c; }
         }
     }
-    if (!best) { log += "  heuristic " + std::string(label) + ": miss\n"; return std::nullopt; }
+    if (!best) { log += "  heuristic " + std::string(label) + ": miss (" + std::to_string(candidates.size()) + " checked)\n"; return std::nullopt; }
     log += "  heuristic " + std::string(label) + ": hit rva=0x" + hexStr(best->matchVa - base_) + "\n";
     return Target{ best->matchVa, best->resolvedVa, best->dispOff, best->instrLen };
 }
@@ -97,7 +97,7 @@ void AutoResolver::captureTarget(const Target& t, CachedTarget& out) {
     } else out.contextSize = 0;
 }
 
-std::optional<HealResult> AutoResolver::resolve() {
+HealResult AutoResolver::resolve() {
     HealResult result;
     OffsetCache cache{};
     const auto cachePath = CacheStore::defaultPath();
@@ -105,6 +105,7 @@ std::optional<HealResult> AutoResolver::resolve() {
     const uint64_t sizeProxy = static_cast<uint64_t>(size_);
     const bool cacheVersionOk = cacheLoaded && (cache.moduleSize == sizeProxy);
 
+    // Strategy 1: Cache
     if (cacheVersionOk) {
         std::string log = "[strategy=cache]\n";
         auto initB = tryCache(cache.entityList, 3, 7, log);
@@ -117,6 +118,7 @@ std::optional<HealResult> AutoResolver::resolve() {
         result.report += log;
     }
 
+    // Strategy 2: Pattern
     {
         std::string log = "[strategy=pattern]\n";
         auto initB = tryPattern(patterns_ff::INIT_BASE_REF, 3, 7, log);
@@ -132,6 +134,7 @@ std::optional<HealResult> AutoResolver::resolve() {
         result.report += log;
     }
 
+    // Strategy 3: Chain Brute-Force
     {
         std::string log = "[strategy=chain-bruteforce]\n";
         const auto chainBase = OffsetResolver::findInitBaseByChain(mem_, base_, std::min<size_t>(size_, 60 * 1024 * 1024));
@@ -144,5 +147,7 @@ std::optional<HealResult> AutoResolver::resolve() {
         result.report += log + "  chain-bruteforce: miss\n";
     }
 
-    return std::nullopt;
+    result.offsets.resolved = false;
+    result.report += "All strategies failed.\n";
+    return result;
 }
