@@ -1,4 +1,5 @@
 #include "stealth.h"
+#include <Lmcons.h>
 #include "apiresolver.h"
 #include "obfuscate.h"
 #include <chrono>
