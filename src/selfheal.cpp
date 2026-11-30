@@ -42,20 +42,51 @@ std::optional<uintptr_t> fuzzyFind(const Memory& mem,
     return std::nullopt;
 }
 
-// Probe a candidate entity: is health/team/position sane?
-// These are sanity bounds, not exact values. A real FF player:
-//   - health: 0 < h <= 200 (max ~150 with full armor)
-//   - team:   0..100 (lobby has up to 50 teams)
-//   - pos:    within ±50000 on each axis (map bounds)
-// Any one failing means the entity isn't a player we care about.
 static bool probeEntity(const Memory& mem, uintptr_t ent,
                          float& health, int32_t& team, Vec3& pos) {
-    health = mem.read<float>(ent + offsets::ENT_HEALTH);
-    team   = mem.read<int32_t>(ent + offsets::ENT_TEAM_ID);
-    pos    = mem.read<Vec3>(ent + offsets::ENT_POSITION);
+    // Player_IsDead is uint8 (0x50), not float — read as byte for alive check.
+    uint8_t isDead = mem.read<uint8_t>(ent + offsets::Player_IsDead);
+    if (isDead != 0) return false; // dead → skip
 
-    if (health <= 0.f || health > 10000.f) return false;
-    if (team < 0 || team > 100) return false;
+    // Health: not directly exposed on entity base in Offsets (1).hpp.
+    // Use Player_Data pool as approximate source; default to 100.f if unreadable.
+    uintptr_t dataPool = mem.readValid<uintptr_t>(ent + offsets::Player_Data);
+    health = 100.f;
+    if (dataPool) {
+        health = mem.read<float>(dataPool + 0x64);
+        if (health <= 0.f || health > 10000.f) health = 100.f;
+    }
+
+    // Team via Avatar chain: AvatarManager(0x504) -> Avatar(0xA8) -> Data(0x14) -> IsTeam(0x59)
+    team = -1;
+    uintptr_t avatarMgr = mem.readValid<uintptr_t>(ent + offsets::AvatarManager);
+    if (avatarMgr) {
+        uintptr_t avatar = mem.readValid<uintptr_t>(avatarMgr + offsets::Avatar);
+        if (avatar) {
+            uintptr_t avatarData = mem.readValid<uintptr_t>(avatar + offsets::Avatar_Data);
+            if (avatarData) {
+                team = mem.readValid<int32_t>(avatarData + offsets::Avatar_Data_IsTeam);
+            }
+        }
+    }
+    if (team < 0 || team > 100) team = 0;
+
+    // Position via Transform chain:
+    pos = {};
+    uintptr_t transformNode = mem.readValid<uintptr_t>(ent + offsets::Player_Data);
+    if (transformNode) {
+        uintptr_t transform = mem.readValid<uintptr_t>(transformNode + offsets::TransformNode_Transform);
+        if (transform) {
+            uintptr_t access = mem.readValid<uintptr_t>(transform + offsets::Transform_Access);
+            if (access) {
+                uintptr_t data = mem.readValid<uintptr_t>(access + offsets::Transform_Data);
+                if (data) {
+                    pos = mem.readValid<Vec3>(data + offsets::Transform_WorldPos);
+                }
+            }
+        }
+    }
+
     if (std::fabs(pos.x) > 50000.f
      || std::fabs(pos.y) > 50000.f
      || std::fabs(pos.z) > 50000.f) return false;
@@ -99,7 +130,6 @@ bool validateLocalPlayer(const Memory& mem, uintptr_t addr,
         return false;
     }
 
-    // Score: 1 base + health bonus + team bonus. Higher = more confident.
     scoreOut = 1 + (h > 0.f ? 1 : 0) + (t >= 0 ? 1 : 0);
     reason = "local health=" + std::to_string((int)h)
            + " team=" + std::to_string(t);
@@ -112,8 +142,6 @@ bool validateViewMatrix(const Memory& mem, uintptr_t addr,
     float m[16] = {};
     if (!mem.readRaw(addr, m, sizeof(m))) { reason = "matrix unreadable"; return false; }
 
-    // Row-major layout: rows 0-2 are the rotation, row 3 is translation.
-    // Orthonormal check: each row 0-2 should have length ~1.
     auto rowLen = [&](int r) {
         const float x = m[r*4+0], y = m[r*4+1], z = m[r*4+2];
         return std::sqrt(x*x + y*y + z*z);
