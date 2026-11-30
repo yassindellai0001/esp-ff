@@ -25,20 +25,20 @@ struct Esp {
 };
 
 struct Stealth {
-    bool etwPatch        = true;
-    bool threadHide      = true;
-    bool pebHide         = true;
-    bool handleRotation  = true;
-    bool antiDebug       = true;
-    bool timingCheck     = true;
+    bool etwPatch       = true;
+    bool threadHide     = true;
+    bool pebHide        = true;
+    bool handleRotation = true;
+    bool antiDebug      = true;
+    bool timingCheck    = true;
 };
 
 struct Overlay {
-    bool showMenu        = true;
-    int  menuX           = 12;
-    int  menuY           = 12;
-    int  menuW           = 260;
-    int  menuH           = 220;
+    bool showMenu          = true;
+    int  menuX             = 12;
+    int  menuY             = 12;
+    int  menuW             = 260;
+    int  menuH             = 220;
 };
 
 struct Offsets {
@@ -53,13 +53,9 @@ struct Config {
     Offsets offsets;
 };
 
-// Global config instance
 extern Config g_cfg;
 
-// Load config from %APPDATA%\esp_ff\config.ini
 bool load(Config& out);
-
-// Save config to %APPDATA%\esp_ff\config.ini
 bool save(const Config& cfg);
 
 } // namespace config
