@@ -1,6 +1,7 @@
 #include "kernel_stealth.h"
 #include "syscalls.h"
 #include "obfuscate.h"
+#include "stealth.h"
 #include <vector>
 #include <cstring>
 
@@ -17,11 +18,8 @@ bool patchEtw(uint8_t orig[3]) {
     DWORD old = 0;
     if (!VirtualProtect(fn, 3, PAGE_EXECUTE_READWRITE, &old)) return false;
 
-    // Save original 3 bytes (mov r10, rcx / sub rsp, ... / etc.).
     std::memcpy(orig, fn, 3);
 
-    // xor eax, eax ; ret
-    //   eax = 0 → STATUS_SUCCESS, caller thinks the event was written.
     fn[0] = 0x31;
     fn[1] = 0xC0;
     fn[2] = 0xC3;
@@ -46,7 +44,6 @@ void restoreEtw(const uint8_t orig[3]) {
 }
 
 bool hideCurrentThread() {
-    // Direct syscall stub if available; fallback to exported NtSetInformationThread.
     if (g_ssn_NtSetInformationThread) {
         ULONG hide = 1;
         constexpr ULONG ThreadHideFromDebugger = 0x11;
@@ -88,21 +85,9 @@ bool hideThread(HANDLE thread) {
     return NT_SUCCESS(fn(thread, ThreadHideFromDebugger, &hide, sizeof(hide)));
 }
 
-// Handle steal: query all handles in the system, find one that:
-//   - is in another process (not us, not the target)
-//   - grants at least mask access to an object whose process is targetPid
-//   - we can duplicate (source process allows PROCESS_DUP_HANDLE)
-// Then DuplicateHandle it into our process.
-//
-// The NtDuplicateObject event still fires, but NtOpenProcess does not.
-// This is the key difference: NtOpenProcess is the loudest syscall an
-// anti-cheat can watch, and we avoid it entirely when a steal succeeds.
 HANDLE stealProcessHandle(DWORD targetPid, ACCESS_MASK mask) {
     if (!g_ssn_NtQuerySystemInformation) return nullptr;
 
-    // SystemExtendedHandleInformation = 0x40
-    // Structure: { NumberOfHandles, Reserved, HandleEntry[] }
-    // HandleEntry on x64: 40 bytes.
     struct HandleEntry {
         PVOID     Object;
         ULONG_PTR ProcessId;
@@ -121,7 +106,7 @@ HANDLE stealProcessHandle(DWORD targetPid, ACCESS_MASK mask) {
     ULONG size = 1 << 20;
     std::vector<uint8_t> buf;
 
-    NTSTATUS st = 0xC0000004; // STATUS_INFO_LENGTH_MISMATCH
+    NTSTATUS st = 0xC0000004;
     for (int attempt = 0; attempt < 6 && st == 0xC0000004; ++attempt) {
         buf.resize(size);
         ULONG needed = 0;
@@ -142,9 +127,9 @@ HANDLE stealProcessHandle(DWORD targetPid, ACCESS_MASK mask) {
     for (ULONG_PTR i = 0; i < hdr->NumberOfHandles; ++i) {
         const auto& e = entries[i];
 
-        if (e.ProcessId == myPid) continue;                    // skip self
-        if (e.ProcessId == (ULONG_PTR)targetPid) continue;     // skip target
-        if ((e.GrantedAccess & mask) != mask) continue;        // not enough access
+        if (e.ProcessId == myPid) continue;
+        if (e.ProcessId == (ULONG_PTR)targetPid) continue;
+        if ((e.GrantedAccess & mask) != mask) continue;
 
         HANDLE src = syscall::openProcess((DWORD)e.ProcessId, PROCESS_DUP_HANDLE);
         if (!src) continue;
@@ -165,7 +150,8 @@ bool applyAll(HANDLE workerThread) {
     uint8_t orig[3] = {};
     bool etwOk   = patchEtw(orig);
     bool threadOk = workerThread ? hideThread(workerThread) : false;
-    return etwOk && threadOk;
+    bool pebOk   = stealth::hideModuleFromPEB();
+    return etwOk && threadOk && pebOk;
 }
 
 } // namespace kstealth
