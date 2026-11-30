@@ -5,6 +5,7 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 
 std::optional<uintptr_t> OffsetResolver::resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const {
     const auto compiled = PatternScanner::compile(pattern);
@@ -20,12 +21,15 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
 
     // Scan the module .data / .rdata sections
     for (size_t off = 0; off < size; off += CHUNK) {
-        const size_t avail = std::min(CHUNK, size - off);
+        size_t remain = size - off;
+        size_t avail = (remain < CHUNK) ? remain : CHUNK; // بدل std::min باش ما يتعارضش مع Windows.h
+        
         if (!mem.readRaw(base + off, buf.data(), avail)) continue;
 
         // Iterate 8-byte aligned pointers
         for (size_t i = 0; i + 8 <= avail; i += 😎 {
-            uintptr_t candidate = *reinterpret_cast<uintptr_t*>(&buf[i]);
+            uintptr_t candidate = 0;
+            std::memcpy(&candidate, &buf[i], sizeof(uintptr_t)); // قراءة آمنة بدل reinterpret_cast
             
             // Plausibility check for userland pointer
             if (candidate < 0x10000 || candidate >= 0x7FFFFFFFFFFFULL || (candidate & 0x7)) continue;
@@ -72,7 +76,12 @@ std::optional<RuntimeOffsets> OffsetResolver::resolve() {
     }
 
     // Strategy 2: Brute-force chain search
-    const auto chainBase = findInitBaseByChain(mem_, scanner_.base(), std::min<size_t>(scanner_.size(), 60 * 1024 * 1024));
+    size_t max_scan = size_; // بدل std::min
+    if (max_scan > 60 * 1024 * 1024) {
+        max_scan = 60 * 1024 * 1024;
+    }
+    
+    const auto chainBase = findInitBaseByChain(mem_, scanner_.base(), max_scan);
     if (chainBase) {
         rt.initBasePtr = *chainBase;
         rt.resolved = true;
