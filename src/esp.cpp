@@ -1,35 +1,48 @@
 #include "esp.h"
 #include "auto_resolver.h"
 #include "offsets.h"
+#include "logger.h" // زدناه باش نكتبو الأخطاء
 #include <imgui.h>
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
+#include <string>
 
 bool Esp::init() {
     auto info = mem_.moduleInfo(offsets::GAME_MODULE);
     if (!info) {
-        OutputDebugStringA("[ESP] module not found\n");
+        LOG_ERROR("[ESP] Module libil2cpp.so not found. Game not loaded?");
         return false;
     }
 
     moduleBase_ = info->base;
     moduleSize_ = info->size;
-    if (moduleBase_ == 0 || moduleSize_ == 0) return false;
+    if (moduleBase_ == 0 || moduleSize_ == 0) {
+        LOG_ERROR("[ESP] Invalid module size.");
+        return false;
+    }
+
+    LOG_INFO("[ESP] Module loaded at 0x" + std::to_string(moduleBase_) + " (size: " + std::to_string(moduleSize_) + ")");
 
     PatternScanner scanner(mem_, moduleBase_, moduleSize_);
     AutoResolver resolver(mem_, moduleBase_, moduleSize_, scanner);
 
     auto result = resolver.resolve();
-    if (!result) {
-        // Fallback to hardcoded InitBase from Offsets (1).hpp
-        rt_.initBasePtr = moduleBase_ + offsets::InitBase;
+    
+    if (!result.offsets.resolved) {
+        LOG_ERROR("[ESP] AutoResolve failed. Report:\n" + result.report);
+        
+        // Fallback: نستعملو الـ InitBase الثابت (ممكن يكون قديم)
+        rt_.initBasePtr = moduleBase_ + offsets::INIT_BASE_FALLBACK;
         rt_.resolved = true;
-        OutputDebugStringA("[ESP] AutoResolve failed. Using hardcoded InitBase.\n");
-    } else {
-        rt_ = result->offsets;
-        OutputDebugStringA("[ESP] AutoResolve success.\n");
+        LOG_WARN("[ESP] Using hardcoded InitBase fallback. Entities may be 0 if outdated.");
+        return true; 
     }
+
+    rt_ = result.offsets;
+    
+    std::string strategy = result.usedCache ? "cache" : (result.usedPattern ? "pattern" : "bruteforce");
+    LOG_INFO("[ESP] AutoResolve success via " + strategy + ".\n" + result.report);
     return true;
 }
 
@@ -46,12 +59,17 @@ bool Esp::readWorldPos(uintptr_t entity, Vec3& out) const {
     uintptr_t access = mem_.readValid<uintptr_t>(transform + offsets::Transform_Access);
     if (!access) return false;
 
-    // Access + Transform_Data(0x20) -> Data  (per Offsets (1).hpp: +0x20-->Data)
+    // Access + Transform_Data(0x20) -> Data
     uintptr_t data = mem_.readValid<uintptr_t>(access + offsets::Transform_Data);
     if (!data) return false;
 
-    // Data + 0x60 -> worldPos  (per Offsets (1).hpp: +0x60-->worldPos)
+    // Data + Transform_WorldPos(0x60) -> Vec3
     out = mem_.readValid<Vec3>(data + offsets::Transform_WorldPos);
+    
+    // Sanity check
+    if (std::fabs(out.x) > 50000.f || std::fabs(out.y) > 50000.f || std::fabs(out.z) > 50000.f) {
+        return false;
+    }
     return true;
 }
 
@@ -163,6 +181,7 @@ void Esp::fetchEntities() {
         if (!readWorldPos(ent, p.position)) continue;
 
         // Head position: use same transform chain but offset by Bone_Head as approximation
+        // فـ النسخ الجديدة، الراس كيتقرا من العظام، ولكن هنا غادي نستعملو تقريب باش يبان الـ Box
         p.head = p.position;
         p.head.z += 1.6f; // approximate head height above feet
 
@@ -219,11 +238,12 @@ void Esp::drawPlayer(const PlayerEntity& p, int w, int h, float dist) {
 
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
 
+    // Box
     dl->AddRect(ImVec2(x, y), ImVec2(x + boxWidth, y + boxHeight), boxColor, 0.f, 0, 1.5f);
     dl->AddRect(ImVec2(x - 1, y - 1), ImVec2(x + boxWidth + 1, y + boxHeight + 1),
                 edgeColor, 0.f, 0, 1.0f);
 
-    // Health bar (placeholder full HP)
+    // Health bar (placeholder full HP if offset not provided)
     const float barX = x + boxWidth + 4.f;
     const float barH = boxHeight;
     dl->AddRectFilled(ImVec2(barX, y), ImVec2(barX + 3.f, y + boxHeight),
