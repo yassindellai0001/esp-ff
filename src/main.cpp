@@ -3,7 +3,7 @@
 #include <thread>
 #include <chrono>
 #include <iostream>
-
+#include <string>
 #include "offsets.h"
 #include "obfuscate.h"
 #include "apiresolver.h"
