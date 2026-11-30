@@ -2,8 +2,7 @@
 #include <algorithm>
 #include <cstring>
 
-PatternScanner::PatternScanner(const Memory& mem, uintptr_t moduleBase, size_t moduleSize)
-    : mem_(mem), base_(moduleBase), size_(moduleSize) {}
+// حيدنا PatternScanner::PatternScanner من هنا حيت راه معرّف فـ pattern.h
 
 CompiledPattern PatternScanner::compile(const char* idaPattern) {
     CompiledPattern out;
@@ -24,12 +23,10 @@ CompiledPattern PatternScanner::compile(const char* idaPattern) {
     };
 
     while (i < s.size()) {
-        // skip whitespace
         while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
         if (i >= s.size()) break;
 
         if (s[i] == '?') {
-            // wildcard: '?' or '??'
             out.bytes.push_back(0);
             out.mask.push_back(0);
             ++i;
@@ -41,7 +38,6 @@ CompiledPattern PatternScanner::compile(const char* idaPattern) {
             out.bytes.push_back(static_cast<uint8_t>((hi << 4) | lo));
             out.mask.push_back(1);
         } else {
-            // unexpected char: skip
             ++i;
         }
     }
@@ -52,8 +48,6 @@ std::optional<uintptr_t> PatternScanner::find(const CompiledPattern& pat) const 
     const size_t patLen = pat.size();
     if (patLen == 0 || patLen > size_) return std::nullopt;
 
-    // Chunked read: 2 MB + (patLen-1) overlap. Overlap ensures a pattern
-    // spanning two chunks is still found in the second chunk's read.
     const size_t CHUNK   = 2 * 1024 * 1024;
     const size_t overlap = patLen - 1;
     const size_t readLen = CHUNK + overlap;
@@ -89,17 +83,10 @@ std::optional<uintptr_t> PatternScanner::resolveRip(const Memory& mem,
                                                      uint32_t dispOffset,
                                                      uint32_t instrLen) {
     if (match == 0) return std::nullopt;
-
-    // Read disp32 (signed little-endian) from the instruction.
     const int32_t disp = mem.read<int32_t>(match + dispOffset);
-
-    // target = instruction_end + disp32
-    // The x64 RIP-relative scheme: the target is relative to the next
-    // instruction's address, which is (match + instrLen).
     const intptr_t target = static_cast<intptr_t>(match)
                           + static_cast<intptr_t>(instrLen)
                           + static_cast<intptr_t>(disp);
-
     if (target <= 0) return std::nullopt;
     return static_cast<uintptr_t>(target);
 }
