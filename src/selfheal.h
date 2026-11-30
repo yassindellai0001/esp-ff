@@ -1,46 +1,38 @@
 #pragma once
-#include <cstdint>
-#include <optional>
+#include <Windows.h>
 #include <string>
+#include <cstdint>
 
-#include "memory.h"
+namespace stealth {
 
-// Validators + fuzzy pattern matching. Used to verify that a resolved
-// address actually points to the structure we expect. If validation
-// fails, the resolver moves to the next strategy.
-//
-// Validators return true + populate scoreOut if the address "looks valid".
-// Score is used to pick the best candidate when multiple valid ones exist.
+std::wstring randomClass();
 
-namespace selfheal {
+class HandleRotator {
+public:
+    void   init(DWORD pid, DWORD mask);
+    HANDLE get();
+    void   shutdown();
+    HANDLE current() const { return cur_; }
 
-// Fuzzy pattern match: like PatternScanner::find, but allows up to
-// maxDiff mismatches on non-wildcard bytes. Used for cache-based
-// resolution when the binary changed slightly (1-2 bytes drift in
-// prologue/epilogue but opcode is the same).
-std::optional<uintptr_t> fuzzyFind(const Memory& mem,
-                                    uintptr_t base, size_t size,
-                                    const uint8_t* bytes,
-                                    const uint8_t* mask,
-                                    size_t len,
-                                    int maxDiff);
+private:
+    DWORD     pid_        = 0;
+    DWORD     mask_       = 0;
+    HANDLE    cur_        = nullptr;
+    ULONGLONG lastRotate_ = 0;
+    static constexpr ULONGLONG ROTATE_MS = 30000;
+};
 
-// Validate that addr points to an entity-list pointer variable whose
-// target contains 2+ plausible player entities. Returns false if empty
-// or the target looks like garbage.
-bool validateEntityList(const Memory& mem, uintptr_t addr,
-                        int& scoreOut, std::string& reason);
+bool plausiblePtr(uintptr_t p);
+int jitter(int base, int amplitude);
+void sleepJitter(int baseMs, int amplitudeMs);
 
-// Validate that addr points to a local-player pointer variable whose
-// target looks like a live player (health in range, team sane, position
-// in map bounds).
-bool validateLocalPlayer(const Memory& mem, uintptr_t addr,
-                         int& scoreOut, std::string& reason);
+bool isDebuggerPresent();
+bool isAnalysisEnvironment();
+bool checkTimingAntiDebug();
+bool hideModuleFromPEB();
+LONG installExceptionHandler();
+void uninstallExceptionHandler();
+bool randomizeCodeProtection(void* codeStart, size_t codeSize);
+uint64_t getTickPrecise();
 
-// Validate that addr points to a 4x4 view matrix. Checks orthonormality
-// of rows 0/1/2 (unit length) and that row 3 is (0,0,0,1) — the standard
-// affine form. Wrong matrices fail this test reliably.
-bool validateViewMatrix(const Memory& mem, uintptr_t addr,
-                        int& scoreOut, std::string& reason);
-
-} // namespace selfheal
+} // namespace stealth
