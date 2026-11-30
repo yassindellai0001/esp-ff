@@ -23,7 +23,7 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
 
     for (size_t off = 0; off < size; off += CHUNK) {
         size_t remain = size - off;
-        size_t avail = (remain < CHUNK) ? remain : CHUNK; 
+        size_t avail = (remain < CHUNK) ? remain : CHUNK;
         
         if (!mem.readRaw(base + off, buf.data(), avail)) continue;
 
