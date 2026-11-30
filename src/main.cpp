@@ -4,6 +4,7 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+
 #include "offsets.h"
 #include "obfuscate.h"
 #include "apiresolver.h"
@@ -28,18 +29,15 @@ volatile bool g_running = true;
 int g_consecutiveFailures = 0;
 constexpr int MAX_CONSECUTIVE_FAILURES = 10;
 
-// SEH requires a function with no C++ objects that have destructors,
-// so we isolate __try/__except here to avoid error C2712.
-bool safeEspUpdate(Esp& esp) {
-    bool ok = false;
+// C2712 Fix: عزل دالة الـ SEH (خاصة بحماية الكود من الـ Crashes)
+// هادي الدالة ما فيها حتى كائن C++ باش MSVC يقبل الـ __try
+static bool SafeEspUpdate(Esp* esp) {
     __try {
-        esp.update();
-        ok = true;
+        esp->update();
+        return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        LOG_WARN("Exception during esp.update() — offset may be stale.");
-        ok = false;
+        return false;
     }
-    return ok;
 }
 
 DWORD WINAPI workerThread(LPVOID) {
@@ -152,7 +150,11 @@ DWORD WINAPI workerThread(LPVOID) {
     while (g_running && !(GetAsyncKeyState(VK_END) & 0x8000)) {
         overlay.beginFrame();
 
-        bool updateOk = safeEspUpdate(esp);
+        // C2712 Fix: استدعاء الدالة المعزولة
+        bool updateOk = SafeEspUpdate(&esp);
+        if (!updateOk) {
+            LOG_WARN("Exception during esp.update() — offset may be stale.");
+        }
 
         if (updateOk) {
             g_consecutiveFailures = 0;
@@ -213,7 +215,7 @@ DWORD WINAPI workerThread(LPVOID) {
             ImGui::Checkbox("PEB Hide", &config::g_cfg.stealth.pebHide);
 
             ImGui::Separator();
-            ImGui::TextDisabled("END = exit | Config saved to %APPDATA%\\esp_ff\\config.ini");
+            ImGui::TextDisabled("END = exit | Config saved to APPDATA");
 
             aim.setConfig(aimCfg);
 
