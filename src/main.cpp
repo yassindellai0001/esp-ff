@@ -73,11 +73,10 @@ DWORD WINAPI workerThread(LPVOID) {
         }
     }
 
-    if (!syscall::init()) {
-        LOG_ERROR("syscall init failed");
-        MessageBoxW(nullptr, L"syscall init failed", L"ESP", MB_ICONERROR);
-        return 1;
-    }
+   if (!syscall::init()) {
+       LOG_WARN("syscall init failed, falling back to Win32 APIs");
+}
+
     LOG_INFO("Syscalls initialized");
     api::init();
 
