@@ -124,18 +124,12 @@ DWORD WINAPI workerThread(LPVOID) {
 
     Esp esp(mem);
     if (!esp.init()) {
-        LOG_ERROR("Offset resolution failed");
-        MessageBoxW(nullptr,
-                    L"Offset resolution failed. Check DebugView for details.",
-                    L"ESP", MB_ICONERROR);
-        overlay.shutdown();
-        mem.detach();
-        kstealth::restoreEtw(etwOrig);
-        stealth::uninstallExceptionHandler();
-        return 1;
+        LOG_WARN("Offset resolution failed. Starting overlay anyway...");
+    // Don't exit. Let the overlay show up so we can see the menu.
+    } else {
+        LOG_INFO("ESP initialized. Offsets resolved.");
     }
-    LOG_INFO("ESP initialized. Offsets resolved.");
-
+    
     Aimbot    aim(mem);
     AimConfig aimCfg;
     aimCfg.enabled       = config::g_cfg.aimbot.enabled;
