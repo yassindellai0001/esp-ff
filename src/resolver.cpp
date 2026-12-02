@@ -2,20 +2,24 @@
 #include "patterns_ff.h"
 #include "offsets.h"
 #include "sdk.h"
+#include <cstdint>
 #include <vector>
 #include <cstring>
 #include <string>
+#include <optional>
 
 std::optional<uintptr_t> OffsetResolver::resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const {
     const auto compiled = PatternScanner::compile(pattern);
     if (compiled.empty()) return std::nullopt;
+
     const auto match = scanner_.find(compiled);
     if (!match) return std::nullopt;
+
     return PatternScanner::resolveRip(mem_, *match, dispOffset, instrLen);
 }
 
 std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size) {
-    const size_t CHUNK = 2 * 1024 * 1024;
+    const size_t CHUNK = 2097152;
     std::vector<uint8_t> buf(CHUNK);
 
     for (size_t off = 0; off < size; off += CHUNK) {
@@ -24,11 +28,14 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
         
         if (!mem.readRaw(base + off, buf.data(), avail)) continue;
 
-        for (size_t i = 0; i + 8 <= avail; i += 8 {
+        for (size_t i = 0; i < avail; i += 8 {
+            if (i + 8 > avail) break;
+
             uintptr_t candidate = 0;
             std::memcpy(&candidate, &buf[i], sizeof(uintptr_t));
             
-            if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL || (candidate & 0x7ULL) != 0) continue;
+            if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL) continue;
+            if ((candidate & 7) != 0) continue;
 
             uintptr_t staticClass = mem.readValid<uintptr_t>(candidate + offsets::StaticClass);
             if (staticClass == 0) continue;
@@ -66,8 +73,8 @@ std::optional<RuntimeOffsets> OffsetResolver::resolve() {
     }
 
     size_t max_scan = scanner_.size(); 
-    if (max_scan > 60 * 1024 * 1024) {
-        max_scan = 60 * 1024 * 1024;
+    if (max_scan > 62914560) { 
+        max_scan = 62914560;
     }
     
     const auto chainBase = findInitBaseByChain(mem_, scanner_.base(), max_scan);
