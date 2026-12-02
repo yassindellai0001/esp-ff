@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstddef>
 #include <optional>
 #include "memory.h"
 #include "pattern.h"
@@ -19,7 +20,6 @@ public:
 
     std::optional<RuntimeOffsets> resolve();
 
-    // Has 3 arguments to match the static call in auto_resolver.cpp
     static std::optional<uintptr_t> findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size);
 
 private:
