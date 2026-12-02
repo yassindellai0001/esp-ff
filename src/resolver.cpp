@@ -14,7 +14,7 @@ std::optional<uintptr_t> OffsetResolver::resolveRef(const char* pattern, uint32_
     return PatternScanner::resolveRip(mem_, *match, dispOffset, instrLen);
 }
 
-std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(uintptr_t base, size_t size) const {
+std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size) {
     const size_t CHUNK = 2 * 1024 * 1024;
     std::vector<uint8_t> buf(CHUNK);
 
@@ -22,31 +22,31 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(uintptr_t base, siz
         size_t remain = size - off;
         size_t avail = (remain < CHUNK) ? remain : CHUNK;
         
-        if (!mem_.readRaw(base + off, buf.data(), avail)) continue;
+        if (!mem.readRaw(base + off, buf.data(), avail)) continue;
 
-        for (size_t i = 0; i + 8 <= avail; i += 😎 {
+        for (size_t i = 0; i + 8 <= avail; i += 8 {
             uintptr_t candidate = 0;
             std::memcpy(&candidate, &buf[i], sizeof(uintptr_t));
             
             if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL || (candidate & 0x7ULL) != 0) continue;
 
-            uintptr_t staticClass = mem_.readValid<uintptr_t>(candidate + offsets::StaticClass);
+            uintptr_t staticClass = mem.readValid<uintptr_t>(candidate + offsets::StaticClass);
             if (staticClass == 0) continue;
 
-            uintptr_t match = mem_.readValid<uintptr_t>(staticClass + offsets::CurrentMatch);
+            uintptr_t match = mem.readValid<uintptr_t>(staticClass + offsets::CurrentMatch);
             if (match == 0) continue;
 
-            uintptr_t lp = mem_.readValid<uintptr_t>(match + offsets::LocalPlayer);
+            uintptr_t lp = mem.readValid<uintptr_t>(match + offsets::LocalPlayer);
             if (lp == 0) continue;
 
-            uint8_t isDead = mem_.readValid<uint8_t>(lp + offsets::Player_IsDead);
+            uint8_t isDead = mem.readValid<uint8_t>(lp + offsets::Player_IsDead);
             if (isDead != 0) continue;
 
-            uintptr_t namePtr = mem_.readValid<uintptr_t>(lp + offsets::Player_Name);
-            std::string name = readIl2CppString(mem_, namePtr);
+            uintptr_t namePtr = mem.readValid<uintptr_t>(lp + offsets::Player_Name);
+            std::string name = readIl2CppString(mem, namePtr);
             if (name.empty() || name.length() > 30) continue;
 
-            uintptr_t avatarMgr = mem_.readValid<uintptr_t>(lp + offsets::AvatarManager);
+            uintptr_t avatarMgr = mem.readValid<uintptr_t>(lp + offsets::AvatarManager);
             if (avatarMgr == 0) continue;
 
             return base + off + i;
@@ -70,7 +70,7 @@ std::optional<RuntimeOffsets> OffsetResolver::resolve() {
         max_scan = 60 * 1024 * 1024;
     }
     
-    const auto chainBase = findInitBaseByChain(scanner_.base(), max_scan);
+    const auto chainBase = findInitBaseByChain(mem_, scanner_.base(), max_scan);
     if (chainBase) {
         rt.initBasePtr = *chainBase;
         rt.resolved = true;
