@@ -19,10 +19,12 @@ public:
 
     std::optional<RuntimeOffsets> resolve();
 
+    // Has 3 arguments to match the static call in auto_resolver.cpp
+    static std::optional<uintptr_t> findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size);
+
 private:
     std::optional<uintptr_t> resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const;
-    std::optional<uintptr_t> findInitBaseByChain(uintptr_t base, size_t size) const;
-
+    
     const Memory&         mem_;
     const PatternScanner& scanner_;
 };
