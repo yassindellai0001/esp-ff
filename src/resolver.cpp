@@ -3,6 +3,7 @@
 #include "offsets.h"
 #include "sdk.h"
 #include <cstdint>
+#include <stdint.h>
 #include <vector>
 #include <cstring>
 #include <string>
@@ -31,15 +32,17 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
         }
 
         for (size_t i = 0; i + 8 <= read_size; i += 8 {
-            uintptr_t candidate = 0;
-            std::memcpy(&candidate, &buffer[i], sizeof(uintptr_t));
+            uint64_t candidate64 = 0;
+            std::memcpy(&candidate64, &buffer[i], sizeof(uint64_t));
             
-            if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL) {
+            if (candidate64 < 0x10000ULL || candidate64 >= 0x7FFFFFFFFFFFULL) {
                 continue;
             }
-            if ((candidate & 7) != 0) {
+            if ((candidate64 & 7) != 0) {
                 continue;
             }
+
+            uintptr_t candidate = static_cast<uintptr_t>(candidate64);
 
             uintptr_t staticClass = mem.readValid<uintptr_t>(candidate + offsets::StaticClass);
             if (staticClass == 0) {
