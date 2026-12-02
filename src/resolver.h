@@ -5,10 +5,10 @@
 #include "pattern.h"
 
 struct RuntimeOffsets {
-    uintptr_t initBasePtr    = 0;   // VA of the InitBase pointer
-    uintptr_t entityListPtr  = 0;   // Unused for now
-    uintptr_t localPlayerPtr = 0;   // Unused for now
-    uintptr_t viewMatrixPtr  = 0;   // Unused for now
+    uintptr_t initBasePtr    = 0;
+    uintptr_t entityListPtr  = 0;
+    uintptr_t localPlayerPtr = 0;
+    uintptr_t viewMatrixPtr  = 0;
     bool      resolved       = false;
 };
 
@@ -19,11 +19,10 @@ public:
 
     std::optional<RuntimeOffsets> resolve();
 
-    // Brute-force search for InitBase using the known chain
-    static std::optional<uintptr_t> findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size);
-
 private:
     std::optional<uintptr_t> resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const;
+    std::optional<uintptr_t> findInitBaseByChain(uintptr_t base, size_t size) const;
+
     const Memory&         mem_;
     const PatternScanner& scanner_;
 };
