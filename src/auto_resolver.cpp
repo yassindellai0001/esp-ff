@@ -1,35 +1,37 @@
-#include "auto_resolver.h"
-#include "selfheal.h"
-#include "patterns_ff.h"
-#include "resolver.h"
+#include <cstdint>
+#include <cstddef>
 #include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <vector>
 #include <optional>
-#include <cstdint>
+
+#include "auto_resolver.h"
+#include "selfheal.h"
+#include "patterns_ff.h"
+#include "resolver.h"
 
 namespace {
 
-std::string hexStr(uintptr_t v) {
+std::string hexStr(std::uintptr_t v) {
     std::ostringstream s;
     s << std::hex << v;
     return s.str();
 }
 
-std::optional<uintptr_t> validateEnt(const Memory& m, uintptr_t a, int& s, std::string& r) {
-    return selfheal::validateEntityList(m, a, s, r) ? std::optional<uintptr_t>(a) : std::nullopt;
+std::optional<std::uintptr_t> validateEnt(const Memory& m, std::uintptr_t a, int& s, std::string& r) {
+    return selfheal::validateEntityList(m, a, s, r) ? std::optional<std::uintptr_t>(a) : std::nullopt;
 }
-std::optional<uintptr_t> validateLp(const Memory& m, uintptr_t a, int& s, std::string& r) {
-    return selfheal::validateLocalPlayer(m, a, s, r) ? std::optional<uintptr_t>(a) : std::nullopt;
+std::optional<std::uintptr_t> validateLp(const Memory& m, std::uintptr_t a, int& s, std::string& r) {
+    return selfheal::validateLocalPlayer(m, a, s, r) ? std::optional<std::uintptr_t>(a) : std::nullopt;
 }
-std::optional<uintptr_t> validateVm(const Memory& m, uintptr_t a, int& s, std::string& r) {
-    return selfheal::validateViewMatrix(m, a, s, r) ? std::optional<uintptr_t>(a) : std::nullopt;
+std::optional<std::uintptr_t> validateVm(const Memory& m, std::uintptr_t a, int& s, std::string& r) {
+    return selfheal::validateViewMatrix(m, a, s, r) ? std::optional<std::uintptr_t>(a) : std::nullopt;
 }
 
 } // anon
 
-std::optional<AutoResolver::Target> AutoResolver::tryCache(const CachedTarget& cached, uint32_t dispOff, uint32_t instrLen, std::string& log) {
+std::optional<AutoResolver::Target> AutoResolver::tryCache(const CachedTarget& cached, std::uint32_t dispOff, std::uint32_t instrLen, std::string& log) {
     if (cached.contextSize == 0) {
         log += "  cache: empty\n";
         return std::nullopt;
@@ -51,7 +53,7 @@ std::optional<AutoResolver::Target> AutoResolver::tryCache(const CachedTarget& c
     return Target{ *hit, *resolved, dispOff, instrLen };
 }
 
-std::optional<AutoResolver::Target> AutoResolver::tryPattern(const char* idaPattern, uint32_t dispOff, uint32_t instrLen, std::string& log) {
+std::optional<AutoResolver::Target> AutoResolver::tryPattern(const char* idaPattern, std::uint32_t dispOff, std::uint32_t instrLen, std::string& log) {
     if (!idaPattern || idaPattern[0] == '\0') {
         log += "  pattern: empty (skipped)\n";
         return std::nullopt;
@@ -79,39 +81,39 @@ std::optional<AutoResolver::Target> AutoResolver::tryPattern(const char* idaPatt
     return Target{ *match, *resolved, dispOff, instrLen };
 }
 
-std::optional<AutoResolver::Target> AutoResolver::scanHeuristic(const char* label, std::optional<uintptr_t>(*validator)(const Memory&, uintptr_t, int&, std::string&), std::string& log) {
-    static const uint8_t regLoad[8] = {0x05,0x0D,0x15,0x1D,0x25,0x2D,0x35,0x3D};
-    static const uint8_t xmmModrm[4] = {0x04,0x05,0x06,0x07};
+std::optional<AutoResolver::Target> AutoResolver::scanHeuristic(const char* label, std::optional<std::uintptr_t>(*validator)(const Memory&, std::uintptr_t, int&, std::string&), std::string& log) {
+    static const std::uint8_t regLoad[8] = {0x05,0x0D,0x15,0x1D,0x25,0x2D,0x35,0x3D};
+    static const std::uint8_t xmmModrm[4] = {0x04,0x05,0x06,0x07};
     
     struct Candidate {
-        uintptr_t matchVa;
-        uintptr_t resolvedVa;
-        uint32_t  dispOff;
-        uint32_t  instrLen;
+        std::uintptr_t matchVa;
+        std::uintptr_t resolvedVa;
+        std::uint32_t  dispOff;
+        std::uint32_t  instrLen;
     };
 
-    const size_t CHUNK = 1048576;
-    const size_t OVERLAP = 16;
-    const size_t readLen = CHUNK + OVERLAP;
+    const std::size_t CHUNK = 1048576;
+    const std::size_t OVERLAP = 16;
+    const std::size_t readLen = CHUNK + OVERLAP;
     
-    std::vector<uint8_t> buf(readLen);
+    std::vector<std::uint8_t> buf(readLen);
     std::vector<Candidate> candidates;
     candidates.reserve(4096);
 
-    for (size_t off = 0; off < size_; off += CHUNK) {
-        size_t remain = size_ - off;
-        size_t avail = (remain < readLen) ? remain : readLen;
+    for (std::size_t off = 0; off < size_; off += CHUNK) {
+        std::size_t remain = size_ - off;
+        std::size_t avail = (remain < readLen) ? remain : readLen;
         
         if (avail < 16) break;
         if (!mem_.readRaw(base_ + off, buf.data(), avail)) continue;
 
-        for (size_t i = 0; i + 8 <= avail; ++i) {
-            uint32_t dOff = 0;
-            uint32_t iLen = 0;
+        for (std::size_t i = 0; i + 8 <= avail; ++i) {
+            std::uint32_t dOff = 0;
+            std::uint32_t iLen = 0;
             bool isCandidate = false;
 
             if (buf[i] == 0x48 && buf[i+1] == 0x8B) {
-                for (uint8_t r : regLoad) {
+                for (std::uint8_t r : regLoad) {
                     if (buf[i+2] == r) {
                         isCandidate = true;
                         break;
@@ -120,7 +122,7 @@ std::optional<AutoResolver::Target> AutoResolver::scanHeuristic(const char* labe
                 dOff = 3;
                 iLen = 7;
             } else if (buf[i] == 0xF3 && buf[i+1] == 0x0F && (buf[i+2] == 0x6F || buf[i+2] == 0x7E)) {
-                for (uint8_t m : xmmModrm) {
+                for (std::uint8_t m : xmmModrm) {
                     if (buf[i+3] == m) {
                         isCandidate = true;
                         break;
@@ -132,24 +134,24 @@ std::optional<AutoResolver::Target> AutoResolver::scanHeuristic(const char* labe
             
             if (!isCandidate) continue;
 
-            const int32_t disp = mem_.read<int32_t>(base_ + off + i + dOff);
-            const intptr_t target = static_cast<intptr_t>(base_ + off + i) + static_cast<intptr_t>(iLen) + static_cast<intptr_t>(disp);
+            const std::int32_t disp = mem_.read<std::int32_t>(base_ + off + i + dOff);
+            const std::intptr_t target = static_cast<std::intptr_t>(base_ + off + i) + static_cast<std::intptr_t>(iLen) + static_cast<std::intptr_t>(disp);
             
             if (target <= 0) continue;
 
-            candidates.push_back(Candidate{ base_ + off + i, static_cast<uintptr_t>(target), dOff, iLen });
+            candidates.push_back(Candidate{ base_ + off + i, static_cast<std::uintptr_t>(target), dOff, iLen });
         }
     }
 
-    uintptr_t bestScore = 0;
+    std::uintptr_t bestScore = 0;
     const Candidate* best = nullptr;
 
     for (const auto& c : candidates) {
         int score = 0;
         std::string reason;
         if (validator(mem_, c.resolvedVa, score, reason)) {
-            if (static_cast<uintptr_t>(score) > bestScore) {
-                bestScore = static_cast<uintptr_t>(score);
+            if (static_cast<std::uintptr_t>(score) > bestScore) {
+                bestScore = static_cast<std::uintptr_t>(score);
                 best = &c;
             }
         }
@@ -170,7 +172,7 @@ void AutoResolver::captureTarget(const Target& t, CachedTarget& out) {
     out.dispOffset = t.dispOffset;
     out.instrLen = t.instrLen;
 
-    const uint32_t want = t.instrLen + 8;
+    const std::uint32_t want = t.instrLen + 8;
     out.contextSize = (want > 32) ? 32 : want;
 
     std::memset(out.context, 0, sizeof(out.context));
@@ -178,7 +180,7 @@ void AutoResolver::captureTarget(const Target& t, CachedTarget& out) {
 
     if (mem_.readRaw(t.matchVa, out.context, out.contextSize)) {
         std::memset(out.mask, 1, out.contextSize);
-        for (uint32_t k = 0; k < 4 && t.dispOffset + k < out.contextSize; ++k) {
+        for (std::uint32_t k = 0; k < 4 && t.dispOffset + k < out.contextSize; ++k) {
             out.mask[t.dispOffset + k] = 0;
         }
     } else {
@@ -192,7 +194,7 @@ HealResult AutoResolver::resolve() {
     const auto cachePath = CacheStore::defaultPath();
     const bool cacheLoaded = CacheStore::load(cachePath, cache);
 
-    const uint64_t sizeProxy = static_cast<uint64_t>(size_);
+    const std::uint64_t sizeProxy = static_cast<std::uint64_t>(size_);
     const bool cacheVersionOk = cacheLoaded && (cache.moduleSize == sizeProxy);
 
     if (cacheVersionOk) {
@@ -230,7 +232,7 @@ HealResult AutoResolver::resolve() {
     {
         std::string log = "[strategy=chain-bruteforce]\n";
         
-        size_t max_scan = size_;
+        std::size_t max_scan = size_;
         if (max_scan > 62914560) {
             max_scan = 62914560;
         }
