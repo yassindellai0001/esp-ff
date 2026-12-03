@@ -33,7 +33,8 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
         }
 
         for (size_t i = 0; i + 8 <= read_size; i += 8 { 
-            uintptr_t candidate = *reinterpret_cast<uintptr_t*>(&buffer[i]);
+            uintptr_t candidate;
+            std::memcpy(&candidate, &buffer[i], sizeof(uintptr_t));
             
             if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL) {
                 continue;
