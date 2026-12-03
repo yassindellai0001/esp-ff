@@ -1,13 +1,14 @@
-#include "resolver.h"
-#include "patterns_ff.h"
-#include "offsets.h"
-#include "sdk.h"
-#include <cstdint>
-#include <cstddef>
+#include <stdint.h>
+#include <stddef.h>
 #include <vector>
 #include <cstring>
 #include <string>
 #include <optional>
+
+#include "resolver.h"
+#include "patterns_ff.h"
+#include "offsets.h"
+#include "sdk.h"
 
 std::optional<uintptr_t> OffsetResolver::resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const {
     const auto compiled = PatternScanner::compile(pattern);
@@ -33,7 +34,6 @@ std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, 
 
         for (size_t i = 0; i + 8 <= read_size; i += 8 {
             uintptr_t candidate = 0;
-            // على نظام x64، sizeof(uintptr_t) هو 8 بايت، فكناستغنيو على candidate64
             std::memcpy(&candidate, &buffer[i], sizeof(uintptr_t));
             
             if (candidate < 0x10000ULL || candidate >= 0x7FFFFFFFFFFFULL) {
