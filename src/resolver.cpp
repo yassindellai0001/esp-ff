@@ -10,7 +10,7 @@
 #include "offsets.h"
 #include "sdk.h"
 
-std::optional<std::uintptr_t> OffsetResolver::resolveRef(const char* pattern, std::uint32_t dispOffset, std::uint32_t instrLen) const {
+std::optional<uintptr_t> OffsetResolver::resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const {
     const auto compiled = PatternScanner::compile(pattern);
     if (compiled.empty()) return std::nullopt;
 
@@ -20,21 +20,21 @@ std::optional<std::uintptr_t> OffsetResolver::resolveRef(const char* pattern, st
     return PatternScanner::resolveRip(mem_, *match, dispOffset, instrLen);
 }
 
-std::optional<std::uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, std::uintptr_t base, std::size_t size) {
-    const std::size_t CHUNK_SIZE = 2097152;
-    std::vector<std::uint8_t> buffer(CHUNK_SIZE);
+std::optional<uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size) {
+    const size_t CHUNK_SIZE = 2097152;
+    std::vector<uint8_t> buffer(CHUNK_SIZE);
 
-    for (std::size_t offset = 0; offset < size; offset += CHUNK_SIZE) {
-        std::size_t remaining = size - offset;
-        std::size_t read_size = (remaining < CHUNK_SIZE) ? remaining : CHUNK_SIZE;
+    for (size_t offset = 0; offset < size; offset += CHUNK_SIZE) {
+        size_t remaining = size - offset;
+        size_t read_size = (remaining < CHUNK_SIZE) ? remaining : CHUNK_SIZE;
         
         if (!mem.readRaw(base + offset, buffer.data(), read_size)) {
             continue;
         }
 
-        for (std::size_t i = 0; i + 8 <= read_size; i += 8 {
-            std::uint64_t candidate64 = 0;
-            std::memcpy(&candidate64, &buffer[i], sizeof(std::uint64_t));
+        for (size_t i = 0; i + 8 <= read_size; i += 8 {
+            unsigned long long candidate64 = 0;
+            std::memcpy(&candidate64, &buffer[i], 8);
             
             if (candidate64 < 0x10000ULL || candidate64 >= 0x7FFFFFFFFFFFULL) {
                 continue;
@@ -43,35 +43,35 @@ std::optional<std::uintptr_t> OffsetResolver::findInitBaseByChain(const Memory& 
                 continue;
             }
 
-            std::uintptr_t candidate = static_cast<std::uintptr_t>(candidate64);
+            uintptr_t candidate = static_cast<uintptr_t>(candidate64);
 
-            std::uintptr_t staticClass = mem.readValid<std::uintptr_t>(candidate + offsets::StaticClass);
+            uintptr_t staticClass = mem.readValid<uintptr_t>(candidate + offsets::StaticClass);
             if (staticClass == 0) {
                 continue;
             }
 
-            std::uintptr_t match = mem.readValid<std::uintptr_t>(staticClass + offsets::CurrentMatch);
+            uintptr_t match = mem.readValid<uintptr_t>(staticClass + offsets::CurrentMatch);
             if (match == 0) {
                 continue;
             }
 
-            std::uintptr_t lp = mem.readValid<std::uintptr_t>(match + offsets::LocalPlayer);
+            uintptr_t lp = mem.readValid<uintptr_t>(match + offsets::LocalPlayer);
             if (lp == 0) {
                 continue;
             }
 
-            std::uint8_t isDead = mem.readValid<std::uint8_t>(lp + offsets::Player_IsDead);
+            uint8_t isDead = mem.readValid<uint8_t>(lp + offsets::Player_IsDead);
             if (isDead != 0) {
                 continue;
             }
 
-            std::uintptr_t namePtr = mem.readValid<std::uintptr_t>(lp + offsets::Player_Name);
+            uintptr_t namePtr = mem.readValid<uintptr_t>(lp + offsets::Player_Name);
             std::string name = readIl2CppString(mem, namePtr);
             if (name.empty() || name.length() > 30) {
                 continue;
             }
 
-            std::uintptr_t avatarMgr = mem.readValid<std::uintptr_t>(lp + offsets::AvatarManager);
+            uintptr_t avatarMgr = mem.readValid<uintptr_t>(lp + offsets::AvatarManager);
             if (avatarMgr == 0) {
                 continue;
             }
@@ -93,7 +93,7 @@ std::optional<RuntimeOffsets> OffsetResolver::resolve() {
         return rt;
     }
 
-    std::size_t max_scan = scanner_.size(); 
+    size_t max_scan = scanner_.size(); 
     if (max_scan > 62914560) { 
         max_scan = 62914560;
     }
