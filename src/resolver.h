@@ -1,16 +1,16 @@
 #pragma once
-#include <cstdint>
-#include <cstddef>
+#include <stdint.h>
+#include <stddef.h>
 #include <optional>
 #include "memory.h"
 #include "pattern.h"
 
 struct RuntimeOffsets {
-    std::uintptr_t initBasePtr    = 0;
-    std::uintptr_t entityListPtr  = 0;
-    std::uintptr_t localPlayerPtr = 0;
-    std::uintptr_t viewMatrixPtr  = 0;
-    bool           resolved       = false;
+    uintptr_t initBasePtr    = 0;
+    uintptr_t entityListPtr  = 0;
+    uintptr_t localPlayerPtr = 0;
+    uintptr_t viewMatrixPtr  = 0;
+    bool      resolved       = false;
 };
 
 class OffsetResolver {
@@ -20,10 +20,10 @@ public:
 
     std::optional<RuntimeOffsets> resolve();
 
-    static std::optional<std::uintptr_t> findInitBaseByChain(const Memory& mem, std::uintptr_t base, std::size_t size);
+    static std::optional<uintptr_t> findInitBaseByChain(const Memory& mem, uintptr_t base, size_t size);
 
 private:
-    std::optional<std::uintptr_t> resolveRef(const char* pattern, std::uint32_t dispOffset, std::uint32_t instrLen) const;
+    std::optional<uintptr_t> resolveRef(const char* pattern, uint32_t dispOffset, uint32_t instrLen) const;
     
     const Memory&         mem_;
     const PatternScanner& scanner_;
