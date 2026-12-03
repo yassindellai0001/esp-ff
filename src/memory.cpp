@@ -1,10 +1,10 @@
 #include "memory.h"
 #include "kernel_stealth.h"
+#include <vector>
 
 bool Memory::attach(const std::wstring& processName) {
     detach();
 
-    // Find PID via Toolhelp snapshot.
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return false;
 
@@ -24,16 +24,9 @@ bool Memory::attach(const std::wstring& processName) {
     CloseHandle(snap);
     if (!found) return false;
 
-    // Path 1: handle steal from a process that already has one.
-    // Bypasses OpenProcess / NtOpenProcess ETW events entirely.
-    // Only works if another process in our session already has PROCESS_VM_READ
-    // on the target (e.g. emulator, overlay managers, benchmarks).
     handle_ = kstealth::stealProcessHandle(pid_, PROCESS_VM_READ);
     if (handle_) return true;
 
-    // Path 2: direct syscall NtOpenProcess stub.
-    // Falls back to Win32 OpenProcess inside syscall::openProcess if the
-    // SSN was not resolved.
     handle_ = syscall::openProcess(
         pid_,
         PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION
@@ -57,25 +50,55 @@ std::optional<uintptr_t> Memory::moduleBase(const std::wstring& moduleName) cons
 std::optional<ModuleInfo> Memory::moduleInfo(const std::wstring& moduleName) const {
     if (!handle_ || !pid_) return std::nullopt;
 
+    // 1. محاولة الطريقة العادية (Windows Modules)
     HANDLE snap = CreateToolhelp32Snapshot(
         TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid_);
-    if (snap == INVALID_HANDLE_VALUE) return std::nullopt;
+    if (snap != INVALID_HANDLE_VALUE) {
+        MODULEENTRY32W me{};
+        me.dwSize = sizeof(me);
+        std::optional<ModuleInfo> result;
 
-    MODULEENTRY32W me{};
-    me.dwSize = sizeof(me);
-    std::optional<ModuleInfo> result;
-
-    if (api::Module32FirstW && api::Module32FirstW(snap, &me)) {
-        do {
-            if (_wcsicmp(me.szModule, moduleName.c_str()) == 0) {
-                result = ModuleInfo{
-                    reinterpret_cast<uintptr_t>(me.modBaseAddr),
-                    static_cast<size_t>(me.modBaseSize)
-                };
-                break;
-            }
-        } while (api::Module32NextW && api::Module32NextW(snap, &me));
+        if (api::Module32FirstW && api::Module32FirstW(snap, &me)) {
+            do {
+                if (_wcsicmp(me.szModule, moduleName.c_str()) == 0) {
+                    result = ModuleInfo{
+                        reinterpret_cast<uintptr_t>(me.modBaseAddr),
+                        static_cast<size_t>(me.modBaseSize)
+                    };
+                    break;
+                }
+            } while (api::Module32NextW && api::Module32NextW(snap, &me));
+        }
+        CloseHandle(snap);
+        if (result) return result;
     }
-    CloseHandle(snap);
-    return result;
+
+    // 2. طريقة الإيمولاتور: البحث بـ VirtualQueryEx عن ملف ELF
+    uintptr_t addr = 0;
+    MEMORY_BASIC_INFORMATION mbi;
+    uintptr_t best_base = 0;
+    size_t best_size = 0;
+
+    while (VirtualQueryEx(handle_, (LPCVOID)addr, &mbi, sizeof(mbi))) {
+        if (mbi.State == MEM_COMMIT && 
+           (mbi.Protect == PAGE_EXECUTE_READ || mbi.Protect == PAGE_EXECUTE_READWRITE)) {
+            
+            // التأكد من أن هذا الريجيون هو libil2cpp (يبدأ بـ ELF header)
+            uint32_t magic = readValid<uint32_t>((uintptr_t)mbi.BaseAddress);
+            if (magic == 0x464C457F) { // \x7F ELF
+                if (mbi.RegionSize > best_size) {
+                    best_size = mbi.RegionSize;
+                    best_base = (uintptr_t)mbi.BaseAddress;
+                }
+            }
+        }
+        addr = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+        if (addr < (uintptr_t)mbi.BaseAddress) break; // Overflow check
+    }
+
+    if (best_base != 0) {
+        return ModuleInfo{ best_base, best_size };
+    }
+
+    return std::nullopt;
 }
