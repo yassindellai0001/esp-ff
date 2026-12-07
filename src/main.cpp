@@ -100,7 +100,7 @@ DWORD WINAPI workerThread(LPVOID) {
     aimCfg.targetKnocked = config::g_cfg.aimbot.targetKnocked;
     input_inject::setMethod(input_inject::Method::SendInput);
 
-    while (g_running && !(GetAsyncKeyState(VK_END) & 0x8000)) {
+    while (g_running && !(GetAsyncKeyState(VK_END) & 0x8000) && !(GetAsyncKeyState(VK_F8) & 0x8000)) {
         overlay.beginFrame();
 
         bool updateOk = SafeEspUpdate(&esp);
@@ -128,7 +128,7 @@ DWORD WINAPI workerThread(LPVOID) {
         }
 
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Once);
-        ImGui::SetNextWindowSize(ImVec2(280, 320), ImGuiCond_Once);
+        ImGui::SetNextWindowSize(ImVec2(280, 340), ImGuiCond_Once);
         if (ImGui::Begin("config", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("entities: %zu", esp.entities().size());
             ImGui::Text("failures: %d/%d", g_consecutiveFailures, MAX_CONSECUTIVE_FAILURES);
@@ -154,7 +154,7 @@ DWORD WINAPI workerThread(LPVOID) {
                 g_running = false;
             }
 
-            ImGui::TextDisabled("END = exit | Config saved to APPDATA");
+            ImGui::TextDisabled("END / F8 = exit | Config saved to APPDATA");
 
             aim.setConfig(aimCfg);
             config::g_cfg.aimbot.enabled       = aimCfg.enabled;
