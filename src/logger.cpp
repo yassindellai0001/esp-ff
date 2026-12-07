@@ -1,10 +1,10 @@
 #include "logger.h"
 #include <Windows.h>
-#include <shlobj.h>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
+#include <string>
 
 namespace logger {
 
@@ -36,13 +36,16 @@ std::string timestamp() {
 }
 
 std::wstring getLogPath() {
-    wchar_t appdata[MAX_PATH] = {};
-    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, appdata))) {
-        std::wstring dir = std::wstring(appdata) + L"\\esp_ff";
-        CreateDirectoryW(dir.c_str(), nullptr);
-        return dir + L"\\esp.log";
+    wchar_t exePath[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) != 0) {
+        std::wstring pathStr(exePath);
+        size_t pos = pathStr.find_last_of(L"\\/");
+        if (pos != std::wstring::npos) {
+            std::wstring dir = pathStr.substr(0, pos);
+            return dir + L"\\esp.log";
+        }
     }
-    return L"esp.log";
+    return L"esp.log"; // Fallback (current working directory)
 }
 } // anonymous namespace
 
