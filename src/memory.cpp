@@ -1,6 +1,8 @@
 #include "memory.h"
 #include "kernel_stealth.h"
 #include <vector>
+#include <optional>
+#include <string>
 
 bool Memory::attach(const std::wstring& processName) {
     detach();
@@ -50,30 +52,6 @@ std::optional<uintptr_t> Memory::moduleBase(const std::wstring& moduleName) cons
 std::optional<ModuleInfo> Memory::moduleInfo(const std::wstring& moduleName) const {
     if (!handle_ || !pid_) return std::nullopt;
 
-    // 1. محاولة الطريقة العادية (Windows Modules)
-    HANDLE snap = CreateToolhelp32Snapshot(
-        TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid_);
-    if (snap != INVALID_HANDLE_VALUE) {
-        MODULEENTRY32W me{};
-        me.dwSize = sizeof(me);
-        std::optional<ModuleInfo> result;
-
-        if (api::Module32FirstW && api::Module32FirstW(snap, &me)) {
-            do {
-                if (_wcsicmp(me.szModule, moduleName.c_str()) == 0) {
-                    result = ModuleInfo{
-                        reinterpret_cast<uintptr_t>(me.modBaseAddr),
-                        static_cast<size_t>(me.modBaseSize)
-                    };
-                    break;
-                }
-            } while (api::Module32NextW && api::Module32NextW(snap, &me));
-        }
-        CloseHandle(snap);
-        if (result) return result;
-    }
-
-    // 2. طريقة الإيمولاتور: البحث بـ VirtualQueryEx عن ملف ELF
     uintptr_t addr = 0;
     MEMORY_BASIC_INFORMATION mbi;
     uintptr_t best_base = 0;
@@ -81,19 +59,20 @@ std::optional<ModuleInfo> Memory::moduleInfo(const std::wstring& moduleName) con
 
     while (VirtualQueryEx(handle_, (LPCVOID)addr, &mbi, sizeof(mbi))) {
         if (mbi.State == MEM_COMMIT && 
-           (mbi.Protect == PAGE_EXECUTE_READ || mbi.Protect == PAGE_EXECUTE_READWRITE)) {
+           (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) {
             
-            // التأكد من أن هذا الريجيون هو libil2cpp (يبدأ بـ ELF header)
-            uint32_t magic = readValid<uint32_t>((uintptr_t)mbi.BaseAddress);
-            if (magic == 0x464C457F) { // \x7F ELF
-                if (mbi.RegionSize > best_size) {
-                    best_size = mbi.RegionSize;
-                    best_base = (uintptr_t)mbi.BaseAddress;
+            uint32_t magic = 0;
+            if (readRaw((uintptr_t)mbi.BaseAddress, &magic, sizeof(magic))) {
+                if (magic == 0x464C457F) {
+                    if (mbi.RegionSize > best_size) {
+                        best_size = mbi.RegionSize;
+                        best_base = (uintptr_t)mbi.BaseAddress;
+                    }
                 }
             }
         }
         addr = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
-        if (addr < (uintptr_t)mbi.BaseAddress) break; // Overflow check
+        if (addr < (uintptr_t)mbi.BaseAddress) break;
     }
 
     if (best_base != 0) {
