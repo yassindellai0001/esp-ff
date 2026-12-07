@@ -25,12 +25,9 @@ namespace {
 constexpr const wchar_t* EMULATOR_CLASS = L"BlueStacksApp";
 
 volatile bool g_running = true;
-
 int g_consecutiveFailures = 0;
 constexpr int MAX_CONSECUTIVE_FAILURES = 10;
 
-// C2712 Fix: عزل دالة الـ SEH (خاصة بحماية الكود من الـ Crashes)
-// هادي الدالة ما فيها حتى كائن C++ باش MSVC يقبل الـ __try
 static bool SafeEspUpdate(Esp* esp) {
     __try {
         esp->update();
@@ -47,90 +44,53 @@ DWORD WINAPI workerThread(LPVOID) {
     if (!config::load(config::g_cfg)) {
         LOG_WARN("No config file found, using defaults");
     }
-    LOG_INFO("Config loaded");
 
     if (config::g_cfg.stealth.antiDebug) {
-        if (stealth::isDebuggerPresent()) {
-            LOG_ERROR("Debugger detected! Exiting for safety.");
-            MessageBoxW(nullptr, L"Debugger detected. Exiting.", L"ESP", MB_ICONWARNING);
+        if (stealth::isDebuggerPresent() || stealth::isAnalysisEnvironment()) {
+            LOG_ERROR("Debugger/Analysis detected! Exiting.");
             return 1;
-        }
-        if (stealth::isAnalysisEnvironment()) {
-            LOG_ERROR("Analysis environment detected! Exiting for safety.");
-            MessageBoxW(nullptr, L"Analysis environment detected. Exiting.", L"ESP", MB_ICONWARNING);
-            return 1;
-        }
-        if (stealth::checkTimingAntiDebug()) {
-            LOG_WARN("Timing anomaly detected — possible debugger single-step.");
         }
     }
 
-    if (config::g_cfg.stealth.pebHide) {
-        if (stealth::hideModuleFromPEB()) {
-            LOG_INFO("Module hidden from PEB.");
-        } else {
-            LOG_WARN("Failed to hide module from PEB.");
-        }
+    if (config::g_cfg.stealth.pebHide) stealth::hideModuleFromPEB();
+
+    if (!syscall::init()) {
+        LOG_WARN("syscall init failed, falling back to Win32 APIs");
     }
-
-   if (!syscall::init()) {
-       LOG_WARN("syscall init failed, falling back to Win32 APIs");
-}
-
-    LOG_INFO("Syscalls initialized");
     api::init();
 
-    if (config::g_cfg.stealth.threadHide) {
-        kstealth::hideCurrentThread();
-        LOG_INFO("Thread hidden from debugger.");
-    }
+    if (config::g_cfg.stealth.threadHide) kstealth::hideCurrentThread();
 
     uint8_t etwOrig[3] = {};
-    if (config::g_cfg.stealth.etwPatch) {
-        if (kstealth::patchEtw(etwOrig)) {
-            LOG_INFO("ETW patched.");
-        } else {
-            LOG_WARN("ETW patch failed.");
-        }
-    }
+    if (config::g_cfg.stealth.etwPatch) kstealth::patchEtw(etwOrig);
 
     stealth::installExceptionHandler();
-    LOG_INFO("Exception handler installed.");
 
     Memory mem;
     if (!mem.attach(XSW(offsets::PROCESS_NAME))) {
         LOG_ERROR("Process not found: HD-Player.exe");
-        MessageBoxW(nullptr,
-                    L"Game process not found. Start Free Fire in emulator first.",
-                    L"ESP", MB_ICONERROR);
+        MessageBoxW(nullptr, L"Game process not found.", L"ESP", MB_ICONERROR);
         kstealth::restoreEtw(etwOrig);
-        stealth::uninstallExceptionHandler();
         return 1;
     }
-    LOG_INFO("Attached to game process (PID=" + std::to_string(mem.pid()) + ")");
 
     Overlay overlay;
     if (!overlay.init(EMULATOR_CLASS)) {
         LOG_ERROR("Overlay init failed");
-        MessageBoxW(nullptr,
-                    L"Overlay init failed. Emulator window not found.",
-                    L"ESP", MB_ICONERROR);
+        MessageBoxW(nullptr, L"Overlay init failed.", L"ESP", MB_ICONERROR);
         mem.detach();
         kstealth::restoreEtw(etwOrig);
-        stealth::uninstallExceptionHandler();
         return 1;
     }
-    LOG_INFO("Overlay created.");
 
     Esp esp(mem);
     if (!esp.init()) {
         LOG_WARN("Offset resolution failed. Starting overlay anyway...");
-    // Don't exit. Let the overlay show up so we can see the menu.
     } else {
         LOG_INFO("ESP initialized. Offsets resolved.");
     }
-    
-    Aimbot    aim(mem);
+
+    Aimbot aim(mem);
     AimConfig aimCfg;
     aimCfg.enabled       = config::g_cfg.aimbot.enabled;
     aimCfg.fovRadiusPx   = config::g_cfg.aimbot.fovRadiusPx;
@@ -143,28 +103,17 @@ DWORD WINAPI workerThread(LPVOID) {
     while (g_running && !(GetAsyncKeyState(VK_END) & 0x8000)) {
         overlay.beginFrame();
 
-        // C2712 Fix: استدعاء الدالة المعزولة
         bool updateOk = SafeEspUpdate(&esp);
-        if (!updateOk) {
-            LOG_WARN("Exception during esp.update() — offset may be stale.");
-        }
-
         if (updateOk) {
             g_consecutiveFailures = 0;
-
             if (esp.entities().empty() && esp.localPlayer() != 0) {
-                LOG_WARN("Entity list empty — attempting re-resolve.");
-                if (!esp.init()) {
-                    LOG_ERROR("Re-resolve failed.");
-                }
+                esp.init(); // Re-resolve
             }
 
             if (config::g_cfg.aimbot.enabled) {
                 aim.setHotkeyState((GetAsyncKeyState(VK_MENU) & 0x8000) != 0);
                 aim.setConfig(aimCfg);
-                aim.tick(esp.entities(), esp.viewMatrix(), esp.localTeam(),
-                         overlay.width(), overlay.height(),
-                         overlay.hwnd());
+                aim.tick(esp.entities(), esp.viewMatrix(), esp.localTeam(), overlay.width(), overlay.height(), overlay.hwnd());
             }
 
             if (config::g_cfg.esp.enabled) {
@@ -172,22 +121,15 @@ DWORD WINAPI workerThread(LPVOID) {
             }
         } else {
             g_consecutiveFailures++;
-            LOG_WARN("Update failed (" + std::to_string(g_consecutiveFailures) + "/" + std::to_string(MAX_CONSECUTIVE_FAILURES) + ")");
-
             if (g_consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                LOG_ERROR("Too many consecutive failures — attempting re-resolve.");
                 g_consecutiveFailures = 0;
-                if (!esp.init()) {
-                    LOG_ERROR("Re-resolve failed — will retry next frame.");
-                }
+                esp.init();
             }
         }
 
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Once);
-        ImGui::SetNextWindowSize(ImVec2(280, 260), ImGuiCond_Once);
-        if (ImGui::Begin("config", nullptr,
-                         ImGuiWindowFlags_NoResize
-                         | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::SetNextWindowSize(ImVec2(280, 320), ImGuiCond_Once);
+        if (ImGui::Begin("config", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("entities: %zu", esp.entities().size());
             ImGui::Text("failures: %d/%d", g_consecutiveFailures, MAX_CONSECUTIVE_FAILURES);
             ImGui::Separator();
@@ -208,10 +150,13 @@ DWORD WINAPI workerThread(LPVOID) {
             ImGui::Checkbox("PEB Hide", &config::g_cfg.stealth.pebHide);
 
             ImGui::Separator();
+            if (ImGui::Button("CLOSE ESP", ImVec2(-1, 30))) {
+                g_running = false;
+            }
+
             ImGui::TextDisabled("END = exit | Config saved to APPDATA");
 
             aim.setConfig(aimCfg);
-
             config::g_cfg.aimbot.enabled       = aimCfg.enabled;
             config::g_cfg.aimbot.fovRadiusPx   = aimCfg.fovRadiusPx;
             config::g_cfg.aimbot.smooth        = aimCfg.smooth;
@@ -222,13 +167,10 @@ DWORD WINAPI workerThread(LPVOID) {
         ImGui::End();
 
         overlay.endFrame();
-
         stealth::sleepJitter(2, 1);
     }
 
     config::save(config::g_cfg);
-    LOG_INFO("Config saved.");
-
     overlay.shutdown();
     mem.detach();
     kstealth::restoreEtw(etwOrig);
